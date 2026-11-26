@@ -87,6 +87,13 @@ button,input,select{font:inherit;color:inherit}
 .vhead .vact{margin-left:auto;display:flex;gap:4px;align-self:center}
 .grp{padding:0 12px 12px;border-top:1px solid var(--ui-line);border-left:4px solid var(--gc);background:color-mix(in srgb,var(--gc) 4%,var(--ui-panel))}
 .grp+.grp{margin-top:10px}
+.ac{position:fixed;z-index:1000;background:var(--ui-panel);color:var(--ui-ink);border:1px solid var(--ui-line);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.28);max-height:340px;overflow:auto;font-size:13px;padding:4px 0}
+.ac[hidden]{display:none}
+.ac .ai{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:7px 12px;cursor:pointer;line-height:1.3}
+.ac .ai.on{background:color-mix(in srgb,var(--brand) 22%,var(--ui-panel))}
+.ac .ai small{color:var(--ui-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ac .ai b{font-weight:700;color:var(--brand)}
+.ac .ah{padding:6px 12px 4px;font-size:11px;color:var(--ui-muted);letter-spacing:.04em}
 .grp-gen{--gc:var(--g-gen)}.grp-sup{--gc:var(--g-sup)}.grp-inf{--gc:var(--g-inf)}
 .grp h3{margin:0 -12px 8px;padding:9px 12px;background:color-mix(in srgb,var(--gc) 15%,var(--ui-panel));border-bottom:1px solid color-mix(in srgb,var(--gc) 40%,transparent);font-family:var(--f-cond);font-style:normal;font-weight:800;font-size:13.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--gc);display:flex;align-items:center;gap:8px}
 .grp h3::before{font-size:11px;letter-spacing:0}
@@ -796,7 +803,7 @@ function rowEditor(r,vi){const c=calc(r);
     <label class="fld a-q"><span>Q.tà</span><input class="inp num" data-f="qta" inputmode="decimal" value="${esc(r.qta)}"></label>
     <label class="fld a-t"><span>Etichetta</span><select class="inp" data-f="tipo">
       ${[["auto","Auto"],["none","Nessuna"],["SCONTO","SCONTO"],["OMAGGIO","OMAGGIO"],["PROMO","PROMOZIONE"]].map(([v,l])=>`<option value="${v}"${r.tipo===v?" selected":""}>${l}</option>`).join("")}</select></label>
-    <label class="fld a-d"><span>Descrizione del lavoro</span><input class="inp" data-f="desc" list="${r.tipo==="PROMO"?"dlPack":"dlListino"}" value="${esc(r.desc)}" placeholder="${r.tipo==="PROMO"?"Scrivi o scegli dal listino pacchetti":"Scrivi o scegli dal listino"}"></label>
+    <label class="fld a-d"><span>Descrizione del lavoro</span><input class="inp" data-f="desc" data-ac="${r.tipo==="PROMO"?"P":"L"}" autocomplete="off" value="${esc(r.desc)}" placeholder="${r.tipo==="PROMO"?"Scrivi o scegli dal listino pacchetti":"Scrivi o scegli dal listino"}"></label>
     <div class="a-x"><button class="btn icon ghost" data-act="up" title="Sposta su" type="button">↑</button><button class="btn icon ghost" data-act="down" title="Sposta giù" type="button">↓</button><button class="btn icon ghost danger" data-act="del" title="Elimina riga" type="button">✕</button></div>
     <label class="fld a-z"><span>Denti</span><input class="inp" data-f="denti" value="${esc(r.denti)}" placeholder="es. 16,14,24"></label>
     <div class="a-p"><label class="fld"><span>Prezzo unit. €</span><input class="inp num" data-f="prezzo" inputmode="decimal" value="${esc(r.prezzo)}"></label>
@@ -1039,6 +1046,54 @@ window.addEventListener("resize",()=>drawCropView());
 let toastT;function toast(m){let t=document.querySelector(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t)}
   t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3800)}
 
+/* ---------- suggerimenti listino (sostituisce i datalist nativi) ---------- */
+{
+const AC=document.createElement("div");AC.className="ac";AC.hidden=true;AC.setAttribute("role","listbox");document.body.appendChild(AC);
+let acIn=null,acItems=[],acSel=-1;
+const nrm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[’‘`]/g,"'");
+const hx=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function hl(txt,toks){const n=nrm(txt);const marks=new Array(txt.length).fill(false);
+  for(const t of toks){if(!t)continue;let i=n.indexOf(t);while(i>=0){for(let k=i;k<i+t.length&&k<marks.length;k++)marks[k]=true;i=n.indexOf(t,i+t.length)}}
+  let o="",on=false;for(let i=0;i<txt.length;i++){if(marks[i]!==on){o+=marks[i]?"<b>":"</b>";on=marks[i]}o+=hx(txt[i])}return o+(on?"</b>":"")}
+function acList(inp){const src=inp.dataset.ac==="P"?P:L;const q=nrm(inp.value).trim();const toks=q.split(/\s+/).filter(Boolean);
+  let res=src.filter(x=>x&&String(x.desc||"").trim()).map(x=>{const d=nrm(x.desc),e=nrm(x.descEn);
+    if(!toks.length)return {x,s:0};
+    if(!toks.every(t=>d.includes(t)||e.includes(t)))return null;
+    const s=d.startsWith(q)?0:toks.every(t=>d.includes(t))?(d.split(/[^a-z0-9]+/).some(w=>w.startsWith(toks[0]))?1:2):3;return {x,s}}).filter(Boolean);
+  if(toks.length)res.sort((a,b)=>a.s-b.s);
+  if(res.length===1&&nrm(res[0].x.desc).trim()===q)return {res:[],toks};
+  return {res:res.slice(0,80),toks}}
+function acPos(){if(!acIn)return;const r=acIn.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight){acClose();return}
+  const below=innerHeight-r.bottom-8,above=r.top-8,h=Math.min(340,AC.scrollHeight||340);
+  AC.style.left=Math.max(4,r.left)+"px";AC.style.width=Math.max(r.width,360)+"px";
+  if(below<Math.min(h,200)&&above>below){AC.style.top="";AC.style.bottom=(innerHeight-r.top+4)+"px";AC.style.maxHeight=Math.min(340,above)+"px"}
+  else{AC.style.bottom="";AC.style.top=(r.bottom+4)+"px";AC.style.maxHeight=Math.min(340,Math.max(120,below))+"px"}
+  const over=r.left+parseFloat(AC.style.width)-innerWidth+8;if(over>0)AC.style.left=Math.max(4,r.left-over)+"px"}
+function acRender(){if(!acIn)return;const {res,toks}=acList(acIn);acItems=res.map(o=>o.x);
+  if(!acItems.length){AC.hidden=true;return}
+  if(acSel>=acItems.length)acSel=acItems.length-1;
+  const head=acIn.dataset.ac==="P"?"Listino pacchetti":"Listino trattamenti";
+  AC.innerHTML=`<div class="ah">${head} · ${acItems.length}${acItems.length===80?"+":""}</div>`+acItems.map((x,i)=>{const pr=String(x.prezzo||"").trim();
+    return `<div class="ai${i===acSel?" on":""}" role="option" data-i="${i}"><span>${hl(x.desc,toks)}</span>${pr?`<small>${hx(pr)} €</small>`:""}</div>`}).join("");
+  AC.hidden=false;acPos()}
+function acOpen(inp){acIn=inp;acSel=-1;acRender()}
+function acClose(){AC.hidden=true;acIn=null;acItems=[];acSel=-1}
+function acPick(i){const x=acItems[i];if(!x||!acIn)return;const inp=acIn;acClose();inp.value=x.desc;
+  inp.dispatchEvent(new Event("input",{bubbles:true}));inp.dispatchEvent(new Event("change",{bubbles:true}))}
+document.addEventListener("focusin",e=>{const t=e.target;if(t.matches&&t.matches("input[data-ac]"))acOpen(t);else if(!AC.contains(t))acClose()});
+document.addEventListener("input",e=>{if(e.target===acIn){acSel=-1;acRender()}},true);
+document.addEventListener("mousedown",e=>{if(e.target===acIn){if(AC.hidden)acRender();return}if(!AC.contains(e.target))acClose()});
+AC.addEventListener("mousedown",e=>{e.preventDefault();const it=e.target.closest(".ai");if(it)acPick(+it.dataset.i)});
+document.addEventListener("keydown",e=>{if(!acIn||e.target!==acIn)return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(AC.hidden){acRender();e.preventDefault();return}e.preventDefault();
+    const n=acItems.length;if(!n)return;acSel=e.key==="ArrowDown"?(acSel+1)%n:(acSel<=0?n-1:acSel-1);
+    AC.querySelectorAll(".ai").forEach((d,i)=>d.classList.toggle("on",i===acSel));const on=AC.querySelector(".ai.on");if(on)on.scrollIntoView({block:"nearest"})}
+  else if(e.key==="Enter"&&!AC.hidden&&acSel>=0){e.preventDefault();acPick(acSel)}
+  else if(e.key==="Escape"&&!AC.hidden){e.preventDefault();AC.hidden=true}
+  else if(e.key==="Tab")acClose()},true);
+document.addEventListener("focusout",e=>{if(e.target===acIn)setTimeout(()=>{if(acIn&&document.activeElement!==acIn)acClose()},120)});
+addEventListener("scroll",()=>{if(acIn&&!AC.hidden)acPos()},true);addEventListener("resize",()=>{if(acIn&&!AC.hidden)acPos()});
+}
 /* ---------- capability download (claude.ai) ---------- */
 let dlP=null;
 function getDownloads(){if(dlP)return dlP;dlP=(window.claude&&typeof window.claude.use==="function")?window.claude.use("downloads").catch(()=>null):Promise.resolve(null);return dlP}
